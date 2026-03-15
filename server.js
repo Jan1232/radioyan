@@ -19,6 +19,10 @@ const DURATION_FALLBACK_SEC = 600;
 const HLS_SEGMENT_DURATION = 4;
 /** Сколько сегментов хранить в live-плейлисте (окно ~60 с — клиенты успевают подтянуть при просадках). */
 const HLS_LIST_SIZE = 15;
+/** Как часто пересканировать папку music (новые папки/треки подхватываются без перезапуска). */
+const WAVES_REFRESH_INTERVAL_MS = 60 * 1000;
+/** Сколько раз повторить плейлист в concat, чтобы FFmpeg не выходил каждые 30–60 мин (меньше рестартов = меньше просадок). */
+const HLS_CONCAT_LOOPS = 24;
 
 const AUDIO_EXT = new Set(['.mp3', '.m4a', '.aac', '.flac', '.ogg', '.wav', '.opus']);
 const BG_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.mp4', '.webm']);
@@ -26,6 +30,8 @@ const BG_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.mp4', '.webm
 let wavesCache = null;
 /** По одному процессу FFmpeg на волну (slug -> ChildProcess). */
 const hlsProcesses = {};
+/** Отпечаток списка треков волны (slug -> string) для обнаружения изменений. */
+const lastTrackFingerprint = {};
 
 function genreToSlug(name) {
   return (name || '').replace(/\s+/g, '-');
@@ -86,6 +92,15 @@ function ensureWavesCache() {
   return loadWaves().then(w => { wavesCache = w; return w; });
 }
 
+/** Сброс кэша волн — следующий ensureWavesCache() перечитает папку music. */
+function invalidateWavesCache() {
+  wavesCache = null;
+}
+
+function getTrackFingerprint(wave) {
+  return (wave.tracks || []).map(t => t.filePath).join('\n');
+}
+
 function computeRadioPosition(wave) {
   const tr = wave.tracks || [];
   if (!tr.length) return { index: 0, time: 0 };
@@ -115,22 +130,41 @@ function escapeConcatPath(filePath) {
 }
 
 /**
- * Собирает содержимое concat-файла для одной «петли» эфира:
- * от текущего трека (с inpoint) до конца плейлиста, затем с начала до текущего.
+ * Одна петля с текущей позиции: текущий трек (с inpoint) + остальные до конца плейлиста + с начала до текущего.
  */
-function buildConcatContent(wave, trackIndex, inpointSec) {
+function buildConcatOneLoopFromPosition(wave, trackIndex, inpointSec) {
   const tr = wave.tracks || [];
-  if (!tr.length) return '';
+  if (!tr.length) return [];
   const n = tr.length;
   const idx = ((trackIndex % n) + n) % n;
   const lines = [];
-  // Текущий трек с inpoint
   lines.push('file ' + escapeConcatPath(tr[idx].filePath));
   if (inpointSec > 0) lines.push('inpoint ' + Number(inpointSec));
-  // Остальные треки по порядку
   for (let i = 1; i < n; i++) {
     const j = (idx + i) % n;
     lines.push('file ' + escapeConcatPath(tr[j].filePath));
+  }
+  return lines;
+}
+
+/** Одна полная петля с начала плейлиста (без inpoint) — для повторяющихся циклов. */
+function buildConcatOneFullLoop(wave) {
+  const tr = wave.tracks || [];
+  return tr.map(t => 'file ' + escapeConcatPath(t.filePath));
+}
+
+/**
+ * Первая петля с текущей позиции + (HLS_CONCAT_LOOPS - 1) полных петель. FFmpeg не выходит каждые 30–60 мин.
+ */
+function buildConcatContent(wave, trackIndex, inpointSec) {
+  const firstLoop = buildConcatOneLoopFromPosition(wave, trackIndex, inpointSec);
+  if (!firstLoop.length) return '';
+  const fullLoop = buildConcatOneFullLoop(wave);
+  if (!fullLoop.length) return firstLoop.join('\n') + '\n';
+  const loops = Math.max(1, Math.min(100, HLS_CONCAT_LOOPS));
+  const lines = [...firstLoop];
+  for (let i = 0; i < loops - 1; i++) {
+    lines.push(...fullLoop);
   }
   return lines.join('\n') + '\n';
 }
@@ -173,10 +207,23 @@ function writeConcatAndSpawnFfmpeg(wave) {
     if (code !== 0 && code != null) {
       console.error('[HLS] ffmpeg exited', slug, 'code=', code, 'signal=', signal);
     }
-    // Перезапуск с актуальной позицией эфира (короткая пауза — меньше просадка при перезапуске)
-    setTimeout(() => startHlsForWave(wave), 300);
+    // Быстрый перезапуск: используем кэш, чтобы не ждать loadWaves() (избегаем просадки в несколько секунд).
+    const doRestart = () => {
+      const waves = wavesCache;
+      if (waves && waves.length) {
+        const w = waves.find(x => x.slug === slug);
+        if (w && w.tracks && w.tracks.length) startHlsForWave(w);
+        return;
+      }
+      ensureWavesCache().then(ws => {
+        const w = ws.find(x => x.slug === slug);
+        if (w && w.tracks && w.tracks.length) startHlsForWave(w);
+      });
+    };
+    setTimeout(doRestart, 50);
   });
   hlsProcesses[slug] = child;
+  lastTrackFingerprint[slug] = getTrackFingerprint(wave);
 }
 
 function startHlsForWave(wave) {
@@ -188,6 +235,24 @@ function startHlsForWave(wave) {
 function ensureHlsRunning(waves) {
   if (!waves || !waves.length) return;
   waves.forEach((w) => startHlsForWave(w));
+}
+
+/** Пересканировать music в фоне, обновить кэш и HLS без сброса кэша (API и рестарт FFmpeg не блокируются). */
+function refreshWavesAndHls() {
+  loadWaves()
+    .then(waves => {
+      wavesCache = waves;
+      waves.forEach(wave => {
+        const proc = hlsProcesses[wave.slug];
+        const fingerprint = getTrackFingerprint(wave);
+        if (!proc) {
+          startHlsForWave(wave);
+        } else if (lastTrackFingerprint[wave.slug] !== fingerprint) {
+          proc.kill('SIGTERM');
+        }
+      });
+    })
+    .catch(err => console.error('[HLS] refresh failed', err.message));
 }
 
 const MIME = {
@@ -203,6 +268,14 @@ const MIME = {
 const server = http.createServer((req, res) => {
   const url = new URL(req.url || '/', 'http://localhost:' + PORT);
   const pathname = url.pathname.replace(/\/$/, '') || '/';
+
+  if (pathname === '/api/refresh' && req.method === 'POST') {
+    refreshWavesAndHls();
+    res.setHeader('Content-Type', 'application/json');
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.end(JSON.stringify({ ok: true, message: 'Обновление списка волн запущено' }));
+    return;
+  }
 
   if (pathname === '/api/waves') {
     ensureWavesCache()
@@ -381,5 +454,8 @@ server.listen(PORT, () => {
   console.log('Radio http://0.0.0.0:' + PORT);
   ensureWavesCache()
     .then(ensureHlsRunning)
+    .then(() => {
+      setInterval(refreshWavesAndHls, WAVES_REFRESH_INTERVAL_MS);
+    })
     .catch((err) => console.error('[HLS] start failed', err.message));
 });

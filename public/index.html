@@ -106,6 +106,7 @@
       border-radius: 50%;
       animation: spin 0.8s linear infinite;
     }
+    .track-count { margin-left: 0.5rem; font-size: 0.8rem; color: var(--muted); }
     @keyframes spin { to { transform: rotate(360deg); } }
     .preloader-wrap {
       width: 100%;
@@ -167,6 +168,7 @@
         <svg class="icon-on" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
       </button>
       <span class="status" id="status">Загрузка…</span>
+      <span class="track-count" id="trackCount" aria-live="polite"></span>
     </div>
     <div class="preloader-wrap" id="preloaderWrap" aria-hidden="true">
       <div class="preloader-track" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
@@ -196,13 +198,20 @@
 
     /** Сколько секунд буфера считать «готовностью» к воспроизведению (≥ 1 сегмент, чтобы не отставать). */
     const TARGET_BUFFER_SEC = 4;
+    /** Если воспроизведение «зависло» (waiting) дольше этого времени — переподключиться к эфиру. */
+    const STALL_RECOVERY_MS = 12000;
 
     let wavesList = [];
     let currentIndex = 0;
     let soundOn = false;
     let hls = null;
     let preloaderBufferCheckInterval = null;
+    let trackCountInterval = null;
+    let wavesRefreshInterval = null;
+    let stallRecoveryTimeout = null;
+    let currentStreamSlug = null;
     const audioEl = new Audio();
+    const trackCountEl = document.getElementById('trackCount');
 
     function setStatus(text, cls = '') {
       statusEl.textContent = text;
@@ -231,13 +240,79 @@
       wavesEl.querySelectorAll('.wave').forEach(el => el.classList.toggle('active', el.dataset.id === id));
     }
 
+    /** Обновить подпись «Трек N из M» (позиция с сервера, всего — из текущего списка волн). */
+    function updateTrackCount() {
+      if (!wavesList.length || currentIndex < 0 || currentIndex >= wavesList.length) {
+        trackCountEl.textContent = '';
+        return;
+      }
+      const w = wavesList[currentIndex];
+      const total = (w.tracks && w.tracks.length) || 0;
+      fetch('/api/radio-position?wave=' + encodeURIComponent(w.slug))
+        .then(r => r.json())
+        .then(({ index }) => {
+          const n = typeof index === 'number' ? index + 1 : 1;
+          trackCountEl.textContent = total ? `Трек ${n} из ${total}` : '';
+        })
+        .catch(() => { trackCountEl.textContent = total ? `— из ${total}` : ''; });
+    }
+
+    function startTrackCountPolling() {
+      if (trackCountInterval) clearInterval(trackCountInterval);
+      updateTrackCount();
+      trackCountInterval = setInterval(updateTrackCount, 5000);
+    }
+
+    function stopTrackCountPolling() {
+      if (trackCountInterval) clearInterval(trackCountInterval);
+      trackCountInterval = null;
+      trackCountEl.textContent = '';
+    }
+
+    /** Подтянуть свежий список волн с сервера (общее кол-во треков обновится). */
+    function refreshWavesList() {
+      if (!wavesList.length) return;
+      fetch('/api/waves')
+        .then(r => r.json())
+        .then(({ waves }) => {
+          if (waves && waves.length) {
+            wavesList = waves;
+            updateTrackCount();
+          }
+        })
+        .catch(() => {});
+    }
+
     function getHlsUrl(slug) {
       const u = new URL('/hls/' + encodeURIComponent(slug) + '/playlist.m3u8', location.origin);
       u.searchParams.set('_', Date.now());
       return u.href;
     }
 
+    function clearStallRecovery() {
+      if (stallRecoveryTimeout) {
+        clearTimeout(stallRecoveryTimeout);
+        stallRecoveryTimeout = null;
+      }
+    }
+
+    audioEl.addEventListener('waiting', () => {
+      if (!currentStreamSlug || stallRecoveryTimeout) return;
+      stallRecoveryTimeout = setTimeout(() => {
+        stallRecoveryTimeout = null;
+        if (currentStreamSlug) {
+          setStatus('Переподключение…', 'loading');
+          loadWaveStream(currentStreamSlug);
+        }
+      }, STALL_RECOVERY_MS);
+    });
+    audioEl.addEventListener('playing', clearStallRecovery);
+    audioEl.addEventListener('canplay', clearStallRecovery);
+
     function loadWaveStream(slug) {
+      currentStreamSlug = slug;
+      clearStallRecovery();
+      stopTrackCountPolling();
       setStatus('Подключение к эфиру…', 'loading');
       showPreloader();
       if (preloaderBufferCheckInterval) {
@@ -279,6 +354,7 @@
               stopBufferCheck();
               hidePreloader();
               setStatus(soundOn ? '' : 'Звук выключен', soundOn ? 'playing' : '');
+              startTrackCountPolling();
             } else if (bufSec > 0) {
               setPreloaderProgress((bufSec / TARGET_BUFFER_SEC) * 100, `Буфер ${bufSec.toFixed(1)} с`);
             }
@@ -294,6 +370,7 @@
               stopBufferCheck();
               hidePreloader();
               setStatus(soundOn ? '' : 'Звук выключен', soundOn ? 'playing' : '');
+              startTrackCountPolling();
             }
           }
         });
@@ -306,26 +383,23 @@
               preloaderBufferCheckInterval = null;
               hidePreloader();
               setStatus(soundOn ? '' : 'Звук выключен', soundOn ? 'playing' : '');
+              startTrackCountPolling();
             }
           }
         });
         hls.on(Hls.Events.ERROR, (_, data) => {
           if (!data.fatal) return;
           const msg = data.details || data.type || 'Ошибка';
-          if (data.type === Hls.ErrorTypes.NETWORK) {
-            setStatus('Переподключение…', 'loading');
-            setPreloaderProgress(0, 'Переподключение…');
-            setTimeout(() => loadWaveStream(slug), 2000);
-          } else {
-            hidePreloader();
-            setStatus('Ошибка: ' + msg, '');
-          }
+          setStatus('Переподключение…', 'loading');
+          setPreloaderProgress(0, 'Переподключение…');
+          setTimeout(() => loadWaveStream(slug), 2000);
         });
       } else if (audioEl.canPlayType('application/vnd.apple.mpegurl')) {
         audioEl.src = url;
         const onReady = () => {
           hidePreloader();
           setStatus(soundOn ? '' : 'Звук выключен', soundOn ? 'playing' : '');
+          startTrackCountPolling();
         };
         audioEl.addEventListener('loadedmetadata', () => setPreloaderProgress(50, 'Загрузка…'), { once: true });
         audioEl.addEventListener('canplay', onReady, { once: true });
@@ -445,6 +519,7 @@
         soundBtn.classList.toggle('on', false);
         loadWaveStream(w.slug);
         initBgSelect();
+        wavesRefreshInterval = setInterval(refreshWavesList, 60 * 1000);
       })
       .catch(() => setStatus('Ошибка загрузки', ''));
   </script>
