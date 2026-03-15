@@ -1,0 +1,18 @@
+# dependencies
+node_modules/
+
+# env (секреты)
+.env
+
+# runtime
+logs/
+streams/
+hls-out/
+
+# медиа (тяжёлые, не храним в репо)
+music/
+bg/
+
+# OS
+.DS_Store
+Thumbs.db
