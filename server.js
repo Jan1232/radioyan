@@ -15,10 +15,10 @@ const PORT = parseInt(process.env.PORT || '8080', 10);
 const RADIO_EPOCH = 1577836800;
 /** Длительность в секундах для треков с неизвестной длительностью. */
 const DURATION_FALLBACK_SEC = 600;
-/** Длина сегмента HLS в секундах — меньше = быстрее первый сегмент и старт воспроизведения. */
-const HLS_SEGMENT_DURATION = 1;
-/** Сколько сегментов хранить в live-плейлисте (больше — дольше доступны для подключающихся клиентов). */
-const HLS_LIST_SIZE = 12;
+/** Длина сегмента HLS в секундах. 4 с — компромисс: быстрый старт и меньше запросов, клиент не отстаёт от эфира. */
+const HLS_SEGMENT_DURATION = 4;
+/** Сколько сегментов хранить в live-плейлисте (окно ~60 с — клиенты успевают подтянуть при просадках). */
+const HLS_LIST_SIZE = 15;
 
 const AUDIO_EXT = new Set(['.mp3', '.m4a', '.aac', '.flac', '.ogg', '.wav', '.opus']);
 const BG_EXT = new Set(['.jpg', '.jpeg', '.png', '.gif', '.webp', '.mp4', '.webm']);

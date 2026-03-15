@@ -194,8 +194,8 @@
     const preloaderFill = document.getElementById('preloaderFill');
     const preloaderLabel = document.getElementById('preloaderLabel');
 
-    /** Сколько секунд буфера считать «готовностью» к воспроизведению. */
-    const TARGET_BUFFER_SEC = 2;
+    /** Сколько секунд буфера считать «готовностью» к воспроизведению (≥ 1 сегмент, чтобы не отставать). */
+    const TARGET_BUFFER_SEC = 4;
 
     let wavesList = [];
     let currentIndex = 0;
@@ -256,10 +256,10 @@
         let loadedSec = 0;
         hls = new Hls({
           enableWorker: true,
-          maxBufferLength: 10,
-          maxMaxBufferLength: 20,
+          maxBufferLength: 30,
+          maxMaxBufferLength: 60,
           liveSyncDurationCount: 2,
-          liveMaxLatencyDurationCount: 5,
+          liveMaxLatencyDurationCount: 8,
         });
         hls.loadSource(url);
         hls.attachMedia(audioEl);
