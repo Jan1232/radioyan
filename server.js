@@ -10,6 +10,10 @@ const { parseFile } = require('music-metadata');
 const ROOT = __dirname;
 const MUSIC_DIR = path.resolve(process.env.MUSIC_DIR || path.join(ROOT, 'music'));
 const BG_DIR = path.resolve(process.env.BG_DIR || path.join(ROOT, 'bg'));
+// В этой сборке CSS лежит в `public/css/`, а не в `css/`
+const CSS_DIR = path.resolve(process.env.CSS_DIR || path.join(ROOT, 'public', 'css'));
+const JS_DIR = path.resolve(process.env.JS_DIR || path.join(ROOT, 'public', 'js'));
+const IMG_DIR = path.resolve(process.env.IMG_DIR || path.join(ROOT, 'public', 'img'));
 const HLS_OUT_DIR = path.resolve(process.env.HLS_OUT_DIR || path.join(ROOT, 'hls-out'));
 const PORT = parseInt(process.env.PORT || '8080', 10);
 const RADIO_EPOCH = 1577836800;
@@ -260,6 +264,9 @@ const MIME = {
   '.ogg': 'audio/ogg', '.wav': 'audio/wav', '.opus': 'audio/opus',
   '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg', '.png': 'image/png', '.gif': 'image/gif', '.webp': 'image/webp',
   '.mp4': 'video/mp4', '.webm': 'video/webm',
+  '.css': 'text/css',
+  '.js': 'application/javascript; charset=utf-8',
+  '.svg': 'image/svg+xml',
   '.json': 'application/json',
   '.m3u8': 'application/vnd.apple.mpegurl',
   '.ts': 'video/MP2T',
@@ -438,6 +445,91 @@ const server = http.createServer((req, res) => {
         }
       }
       res.setHeader('Content-Length', fileSize);
+      fs.createReadStream(fp).pipe(res);
+      return;
+    }
+    res.statusCode = 404;
+    res.end();
+    return;
+  }
+
+  const cssMatch = pathname.match(/^\/css\/(.+)$/);
+  if (cssMatch) {
+    const fileName = decodeURIComponent(cssMatch[1]);
+    if (fileName.includes('..') || /\//.test(fileName)) {
+      res.statusCode = 403;
+      res.end();
+      return;
+    }
+    const fp = path.join(CSS_DIR, fileName);
+    if (!fp.startsWith(CSS_DIR) || path.relative(CSS_DIR, fp).startsWith('..')) {
+      res.statusCode = 403;
+      res.end();
+      return;
+    }
+    if (fs.existsSync(fp) && fs.statSync(fp).isFile()) {
+      const ext = path.extname(fp).toLowerCase();
+      const contentType = MIME[ext] || 'application/octet-stream';
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      // Убираем кеширование CSS: чтобы браузер всегда подтягивал свежую версию.
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+      fs.createReadStream(fp).pipe(res);
+      return;
+    }
+    res.statusCode = 404;
+    res.end();
+    return;
+  }
+
+  const jsMatch = pathname.match(/^\/js\/(.+)$/);
+  if (jsMatch) {
+    const fileName = decodeURIComponent(jsMatch[1]);
+    if (fileName.includes('..') || /\//.test(fileName)) {
+      res.statusCode = 403;
+      res.end();
+      return;
+    }
+    const fp = path.join(JS_DIR, fileName);
+    if (!fp.startsWith(JS_DIR) || path.relative(JS_DIR, fp).startsWith('..')) {
+      res.statusCode = 403;
+      res.end();
+      return;
+    }
+    if (fs.existsSync(fp) && fs.statSync(fp).isFile()) {
+      const ext = path.extname(fp).toLowerCase();
+      const contentType = MIME[ext] || 'application/octet-stream';
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+      fs.createReadStream(fp).pipe(res);
+      return;
+    }
+    res.statusCode = 404;
+    res.end();
+    return;
+  }
+
+  const imgMatch = pathname.match(/^\/img\/(.+)$/);
+  if (imgMatch) {
+    const fileName = decodeURIComponent(imgMatch[1]);
+    if (fileName.includes('..') || /\//.test(fileName)) {
+      res.statusCode = 403;
+      res.end();
+      return;
+    }
+    const fp = path.join(IMG_DIR, fileName);
+    if (!fp.startsWith(IMG_DIR) || path.relative(IMG_DIR, fp).startsWith('..')) {
+      res.statusCode = 403;
+      res.end();
+      return;
+    }
+    if (fs.existsSync(fp) && fs.statSync(fp).isFile()) {
+      const ext = path.extname(fp).toLowerCase();
+      const contentType = MIME[ext] || 'application/octet-stream';
+      res.setHeader('Content-Type', contentType);
+      res.setHeader('Access-Control-Allow-Origin', '*');
+      res.setHeader('Cache-Control', 'public, max-age=86400');
       fs.createReadStream(fp).pipe(res);
       return;
     }

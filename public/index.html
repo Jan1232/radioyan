@@ -1,527 +1,161 @@
 <!DOCTYPE html>
 <html lang="ru">
 <head>
+  <!-- Yandex.Metrika counter -->
+  <script type="text/javascript">
+    (function(m,e,t,r,i,k,a){
+        m[i]=m[i]||function(){(m[i].a=m[i].a||[]).push(arguments)};
+        m[i].l=1*new Date();
+        for (var j = 0; j < document.scripts.length; j++) {if (document.scripts[j].src === r) { return; }}
+        k=e.createElement(t),a=e.getElementsByTagName(t)[0],k.async=1,k.src=r,a.parentNode.insertBefore(k,a)
+    })(window, document,'script','https://mc.yandex.ru/metrika/tag.js?id=108367642', 'ym');
+
+    ym(108367642, 'init', {ssr:true, webvisor:true, clickmap:true, ecommerce:"dataLayer", referrer: document.referrer, url: location.href, accurateTrackBounce:true, trackLinks:true});
+  </script>
+  <noscript><div><img src="https://mc.yandex.ru/watch/108367642" style="position:absolute; left:-9999px;" alt="" /></div></noscript>
+  <!-- /Yandex.Metrika counter -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>radio.yanborovsky.com</title>
+  <title>Радио для работы, учебы и концентрации - Radio.Yan</title>
   <script src="https://cdn.jsdelivr.net/npm/hls.js@1.5.7"></script>
-  <style>
-    :root {
-      --bg: #0d0d0f;
-      --surface: #16161a;
-      --text: #e4e4e7;
-      --muted: #71717a;
-      --accent: #a78bfa;
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100vh;
-      font-family: system-ui, sans-serif;
-      background: var(--bg);
-      color: var(--text);
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 1.5rem;
-      position: relative;
-      overflow-x: hidden;
-    }
-    #bgLayer {
-      position: fixed;
-      inset: 0;
-      z-index: 0;
-      background-size: cover;
-      background-position: center;
-      background-repeat: no-repeat;
-      opacity: 0.35;
-    }
-    #bgLayer video {
-      width: 100%;
-      height: 100%;
-      object-fit: cover;
-    }
-    .content {
-      position: relative;
-      z-index: 1;
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-    }
-    h1 { font-size: 1.5rem; margin-bottom: 0.5rem; }
-    .sub { color: var(--muted); font-size: 0.9rem; margin-bottom: 1.5rem; }
-    .waves {
-      display: flex;
-      flex-wrap: wrap;
-      gap: 0.5rem;
-      justify-content: center;
-    }
-    .wave {
-      padding: 0.6rem 1rem;
-      border-radius: 999px;
-      border: 1px solid var(--muted);
-      background: var(--surface);
-      color: var(--text);
-      cursor: pointer;
-      font-size: 0.95rem;
-      transition: border-color 0.2s, background 0.2s;
-    }
-    .wave:hover { border-color: var(--accent); background: rgba(167,139,250,0.08); }
-    .wave.active { border-color: var(--accent); background: var(--accent); color: var(--bg); }
-    .sound-row {
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-      margin-top: 1rem;
-    }
-    .sound-btn {
-      width: 2.5rem;
-      height: 2.5rem;
-      border: none;
-      border-radius: 50%;
-      background: var(--surface);
-      color: var(--text);
-      cursor: pointer;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-    }
-    .sound-btn:hover { background: rgba(167,139,250,0.2); color: var(--accent); }
-    .sound-btn.on { background: var(--accent); color: var(--bg); }
-    .sound-btn { position: relative; }
-    .sound-btn svg { width: 1.2rem; height: 1.2rem; }
-    .sound-btn .icon-off { display: block; }
-    .sound-btn .icon-on { display: none; }
-    .sound-btn.on .icon-off { display: none; }
-    .sound-btn.on .icon-on { display: block; }
-    .status { margin-top: 0.5rem; font-size: 0.85rem; color: var(--muted); }
-    .status.playing { color: var(--accent); }
-    .status.loading { display: inline-flex; align-items: center; gap: 0.5rem; }
-    .status.loading::before {
-      content: '';
-      width: 1rem; height: 1rem;
-      border: 2px solid var(--muted);
-      border-top-color: var(--accent);
-      border-radius: 50%;
-      animation: spin 0.8s linear infinite;
-    }
-    .track-count { margin-left: 0.5rem; font-size: 0.8rem; color: var(--muted); }
-    @keyframes spin { to { transform: rotate(360deg); } }
-    .preloader-wrap {
-      width: 100%;
-      max-width: 220px;
-      margin-top: 0.5rem;
-      display: none;
-    }
-    .preloader-wrap.visible {
-      display: block;
-    }
-    .preloader-track {
-      height: 4px;
-      background: var(--surface);
-      border-radius: 2px;
-      overflow: hidden;
-    }
-    .preloader-fill {
-      height: 100%;
-      width: 0%;
-      background: var(--accent);
-      border-radius: 2px;
-      transition: width 0.15s ease-out;
-    }
-    .preloader-label {
-      font-size: 0.75rem;
-      color: var(--muted);
-      margin-top: 0.25rem;
-    }
-    .bg-row {
-      margin-top: 1rem;
-      display: flex;
-      align-items: center;
-      gap: 0.5rem;
-    }
-    .bg-row label { font-size: 0.85rem; color: var(--muted); }
-    .bg-select {
-      min-width: 12rem;
-      padding: 0.4rem 0.6rem;
-      border-radius: 6px;
-      border: 1px solid var(--muted);
-      background: var(--surface);
-      color: var(--text);
-      font-size: 0.9rem;
-      cursor: pointer;
-    }
-    .bg-select:hover { border-color: var(--accent); }
-    .bg-select:focus { outline: none; border-color: var(--accent); }
-  </style>
+  <link rel="icon" type="image/png" href="/img/favicon-96x96.png" sizes="96x96" />
+  <link rel="icon" type="image/svg+xml" href="/img/favicon.svg" />
+  <link rel="shortcut icon" href="/img/favicon.ico" />
+  <link rel="stylesheet" href="/css/style.css">
+  <link rel="stylesheet" href="/css/adaptive.css">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&display=swap" rel="stylesheet">
 </head>
 <body>
-  <div id="bgLayer"></div>
-  <div class="content">
-    <h1>radio.yanborovsky.com</h1>
-    <p class="sub">Выбери волну — эфир идёт без остановки</p>
-    <div class="waves" id="waves"></div>
-    <div class="sound-row">
-      <button type="button" class="sound-btn" id="soundBtn" title="Звук" aria-label="Звук">
-        <svg class="icon-off" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></svg>
-        <svg class="icon-on" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14M15.54 8.46a5 5 0 0 1 0 7.07"/></svg>
-      </button>
-      <span class="status" id="status">Загрузка…</span>
-      <span class="track-count" id="trackCount" aria-live="polite"></span>
+
+  <!-- header -->
+  <header>
+    <div class="container flex gap-64 items-center justify-between">
+      <a class="logo flex items-start justify-center" href="/">
+        <svg width="40" height="40" viewBox="0 0 50 50" fill="none" xmlns="http://www.w3.org/2000/svg">
+          <path d="M10 0L0 10V50H40L50 40V0H10Z"/>
+        </svg>
+        <h2><span>R</span>ADIO.YAN</h2>
+      </a>
+      <ul class="nav">
+        <li><a class="nav_item_genre" href="/#">Жанр</a></li>
+        <li><a href="/#" class="toggle_modal">О проекте</a></li>
+      </ul>
     </div>
-    <div class="preloader-wrap" id="preloaderWrap" aria-hidden="true">
-      <div class="preloader-track" role="progressbar" aria-valuenow="0" aria-valuemin="0" aria-valuemax="100">
-        <div class="preloader-fill" id="preloaderFill"></div>
+  </header>
+
+  <div class="radiowaves_list flex items-start justify-center">
+    <div class="container flex gap-16 items-start justify-center">
+      <div class="menu_item" data-name="phonk" data-color="linear-gradient(to top, #FF0000, #FFFFFF)">
+        <div class="menu_item_text">
+          <h2>Phonk</h2>
+        </div>
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        <div class="figure_hover"></div>
+        <div class="figure"></div>
       </div>
-      <div class="preloader-label" id="preloaderLabel">Подключение…</div>
-    </div>
-    <div class="bg-row">
-      <label for="bgSelect">Фон</label>
-      <select id="bgSelect" class="bg-select" aria-label="Выбор фона">
-        <option value="">Без фона</option>
-      </select>
+      <div class="menu_item" data-name="40hz" data-color="linear-gradient(to top, #0095FF, #FFFFFF)">
+        <div class="menu_item_text">
+          <h2>40 Hz waves</h2>
+        </div>
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        <div class="figure_hover"></div>
+        <div class="figure"></div>
+      </div>
+      <div class="menu_item" data-name="lofi" data-color="linear-gradient(to top, #2CB702, #FFFFFF)">
+        <div class="menu_item_text">
+          <h2>Lo-fi</h2>
+        </div>
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        <div class="figure_hover"></div>
+        <div class="figure"></div>
+      </div>
+      <div class="menu_item" data-name="piano" data-color="linear-gradient(to top, #7B2CFF, #FFFFFF)">
+        <div class="menu_item_text">
+          <h2>Rain piano</h2>
+        </div>
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        <div class="figure_hover"></div>
+        <div class="figure"></div>
+      </div>
+      <div class="menu_item" data-name="hiphop" data-color="linear-gradient(to top, #FF4400, #FFFFFF)">
+        <div class="menu_item_text">
+          <h2>Hip-hop</h2>
+        </div>
+        <span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span><span></span>
+        <div class="figure_hover"></div>
+        <div class="figure"></div>
+      </div>
     </div>
   </div>
 
-  <script>
-    const STORAGE_KEY = 'radioWave';
-    const STORAGE_KEY_BG = 'radioBg';
-    const wavesEl = document.getElementById('waves');
-    const statusEl = document.getElementById('status');
-    const soundBtn = document.getElementById('soundBtn');
-    const bgLayer = document.getElementById('bgLayer');
-    const bgSelect = document.getElementById('bgSelect');
-    const preloaderWrap = document.getElementById('preloaderWrap');
-    const preloaderFill = document.getElementById('preloaderFill');
-    const preloaderLabel = document.getElementById('preloaderLabel');
+  <div class="player_ux">
+    <div class="container player_ux-bar">
+      <div class="player_ux-slot player_ux-slot--start">
+        <div class="sound-control">
+          <div class="volume-popover">
+            <input
+              id="volumeSlider"
+              class="volume-slider"
+              type="range"
+              min="0"
+              max="1"
+              step="0.01"
+              value="1"
+              aria-label="Громкость"
+            />
+          </div>
+          <button type="button" class="sound-btn flex items-center justify-center" id="soundBtn" title="Звук" aria-label="Звук">
+            <img class="sound-icon" id="soundIcon" src="/img/no_sound.svg" alt="" width="32" height="24" decoding="async" />
+          </button>
+        </div>
+      </div>
+      <div class="player_ux-slot player_ux-slot--center player-bg-field">
+        <label class="player-bg-field__label" for="bgSelect">Фон</label>
+        <select id="bgSelect" class="bg-select" aria-label="Выбор фона">
+          <option value="">Без фона</option>
+        </select>
+      </div>
+      <div class="player_ux-slot player_ux-slot--end flex items-center justify-end gap-8">
+        <button type="button" class="share-btn flex items-center justify-center" id="shareCopy"><img class="share-icon" src="/img/share.svg" alt="Поделиться" width="32" height="32"></button>
+        <a class="boosty_btn" href="https://boosty.to/radioyan" target="_blank"><img src="/img/boosty.svg" alt=""></a>
+      </div>
+    </div>
+  </div>
 
-    /** Сколько секунд буфера считать «готовностью» к воспроизведению (≥ 1 сегмент, чтобы не отставать). */
-    const TARGET_BUFFER_SEC = 4;
-    /** Если воспроизведение «зависло» (waiting) дольше этого времени — переподключиться к эфиру. */
-    const STALL_RECOVERY_MS = 12000;
+  <main>
+    <div id="bgLayer">
+      <video id="bgVideo" autoplay loop muted playsinline preload="auto"></video>
+      <iframe
+        id="bgYouTube"
+        title="Видео фон (YouTube / RuTube)"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+        referrerpolicy="strict-origin-when-cross-origin"
+        allowfullscreen
+      ></iframe>
+      <div id="bgPreloader" class="bg-preloader" aria-hidden="true"></div>
+    </div>
+    <div class="container"></div>
+  </main>
 
-    let wavesList = [];
-    let currentIndex = 0;
-    let soundOn = false;
-    let hls = null;
-    let preloaderBufferCheckInterval = null;
-    let trackCountInterval = null;
-    let wavesRefreshInterval = null;
-    let stallRecoveryTimeout = null;
-    let currentStreamSlug = null;
-    const audioEl = new Audio();
-    const trackCountEl = document.getElementById('trackCount');
+  <div class="modal">
+    <div class="modal_container">
+      <img src="img/x.svg" class="toggle_modal" alt="">
+      <h1>Радио для учебы, работы и концентрации</h1>
+      <p>Это не просто очередной плеер с фоном.</p>
+      <p>Это место, где ты включаешь звук — и наконец начинаешь делать то, что откладывал.</p>
+      <p>Здесь нет рекламы, лишних кнопок, выбора трека или перемотки. Все уже решили за тебя, тебе лишь остается выбрать волну и войти в состояние потока.</p>
+      <h2>Как этот проект появился на свет?</h2>
+      <p>Я веб-разработчик, и как любой нормальный человек — часто прокрастинирую. Поэтому я сделал для себя это радио и кайфанул: наконец-то мне не нужно выбирать, что поставить на фон.</p>
+      <p>Волны созданы так, чтобы охватить максимальное колличество человек, чтобы каждый нашел что-то для себя. Вся музыка создана с помощью ИИ, и не имеет авторских прав.</p>
+      <h2>Коммерческое использование</h2>
+      <p>Можно ли вам использовать это радио у себя в роликах, стримах, офисах, общественных местах, концертах, и где-либо еще? Конечно! Только, пожалуйста, укажите ссылку на радио, в качестве благодарности.</p>
+      <a href="https://t.me/YanBorovsky" target="_blank">Связаться с автором проекта</a>
+    </div>
+  </div>
 
-    function setStatus(text, cls = '') {
-      statusEl.textContent = text;
-      statusEl.className = 'status ' + cls;
-    }
-
-    function showPreloader() {
-      preloaderWrap.classList.add('visible');
-      preloaderWrap.setAttribute('aria-hidden', 'false');
-      setPreloaderProgress(0, 'Подключение…');
-    }
-
-    function hidePreloader() {
-      preloaderWrap.classList.remove('visible');
-      preloaderWrap.setAttribute('aria-hidden', 'true');
-    }
-
-    function setPreloaderProgress(percent, label) {
-      const p = Math.min(100, Math.max(0, percent));
-      preloaderFill.style.width = p + '%';
-      preloaderWrap.querySelector('[role="progressbar"]').setAttribute('aria-valuenow', Math.round(p));
-      if (label !== undefined) preloaderLabel.textContent = label;
-    }
-
-    function setActive(id) {
-      wavesEl.querySelectorAll('.wave').forEach(el => el.classList.toggle('active', el.dataset.id === id));
-    }
-
-    /** Обновить подпись «Трек N из M» (позиция с сервера, всего — из текущего списка волн). */
-    function updateTrackCount() {
-      if (!wavesList.length || currentIndex < 0 || currentIndex >= wavesList.length) {
-        trackCountEl.textContent = '';
-        return;
-      }
-      const w = wavesList[currentIndex];
-      const total = (w.tracks && w.tracks.length) || 0;
-      fetch('/api/radio-position?wave=' + encodeURIComponent(w.slug))
-        .then(r => r.json())
-        .then(({ index }) => {
-          const n = typeof index === 'number' ? index + 1 : 1;
-          trackCountEl.textContent = total ? `Трек ${n} из ${total}` : '';
-        })
-        .catch(() => { trackCountEl.textContent = total ? `— из ${total}` : ''; });
-    }
-
-    function startTrackCountPolling() {
-      if (trackCountInterval) clearInterval(trackCountInterval);
-      updateTrackCount();
-      trackCountInterval = setInterval(updateTrackCount, 5000);
-    }
-
-    function stopTrackCountPolling() {
-      if (trackCountInterval) clearInterval(trackCountInterval);
-      trackCountInterval = null;
-      trackCountEl.textContent = '';
-    }
-
-    /** Подтянуть свежий список волн с сервера (общее кол-во треков обновится). */
-    function refreshWavesList() {
-      if (!wavesList.length) return;
-      fetch('/api/waves')
-        .then(r => r.json())
-        .then(({ waves }) => {
-          if (waves && waves.length) {
-            wavesList = waves;
-            updateTrackCount();
-          }
-        })
-        .catch(() => {});
-    }
-
-    function getHlsUrl(slug) {
-      const u = new URL('/hls/' + encodeURIComponent(slug) + '/playlist.m3u8', location.origin);
-      u.searchParams.set('_', Date.now());
-      return u.href;
-    }
-
-    function clearStallRecovery() {
-      if (stallRecoveryTimeout) {
-        clearTimeout(stallRecoveryTimeout);
-        stallRecoveryTimeout = null;
-      }
-    }
-
-    audioEl.addEventListener('waiting', () => {
-      if (!currentStreamSlug || stallRecoveryTimeout) return;
-      stallRecoveryTimeout = setTimeout(() => {
-        stallRecoveryTimeout = null;
-        if (currentStreamSlug) {
-          setStatus('Переподключение…', 'loading');
-          loadWaveStream(currentStreamSlug);
-        }
-      }, STALL_RECOVERY_MS);
-    });
-    audioEl.addEventListener('playing', clearStallRecovery);
-    audioEl.addEventListener('canplay', clearStallRecovery);
-
-    function loadWaveStream(slug) {
-      currentStreamSlug = slug;
-      clearStallRecovery();
-      stopTrackCountPolling();
-      setStatus('Подключение к эфиру…', 'loading');
-      showPreloader();
-      if (preloaderBufferCheckInterval) {
-        clearInterval(preloaderBufferCheckInterval);
-        preloaderBufferCheckInterval = null;
-      }
-      const url = getHlsUrl(slug);
-      if (hls) {
-        hls.destroy();
-        hls = null;
-      }
-      audioEl.removeAttribute('src');
-      audioEl.load();
-
-      if (Hls.isSupported()) {
-        let loadedSec = 0;
-        hls = new Hls({
-          enableWorker: true,
-          maxBufferLength: 30,
-          maxMaxBufferLength: 60,
-          liveSyncDurationCount: 2,
-          liveMaxLatencyDurationCount: 8,
-        });
-        hls.loadSource(url);
-        hls.attachMedia(audioEl);
-        const stopBufferCheck = () => {
-          if (preloaderBufferCheckInterval) clearInterval(preloaderBufferCheckInterval);
-          preloaderBufferCheckInterval = null;
-        };
-        hls.on(Hls.Events.MANIFEST_PARSED, () => {
-          setPreloaderProgress(0, 'Загрузка сегментов…');
-          preloaderBufferCheckInterval = setInterval(() => {
-            if (!preloaderWrap.classList.contains('visible')) { stopBufferCheck(); return; }
-            const b = audioEl.buffered;
-            const bufSec = b.length > 0 ? b.end(0) - b.start(0) : 0;
-            const p = (bufSec / TARGET_BUFFER_SEC) * 100;
-            setPreloaderProgress(p, bufSec >= TARGET_BUFFER_SEC ? 'Готово' : `Буфер ${bufSec.toFixed(1)} с`);
-            if (bufSec >= TARGET_BUFFER_SEC) {
-              stopBufferCheck();
-              hidePreloader();
-              setStatus(soundOn ? '' : 'Звук выключен', soundOn ? 'playing' : '');
-              startTrackCountPolling();
-            } else if (bufSec > 0) {
-              setPreloaderProgress((bufSec / TARGET_BUFFER_SEC) * 100, `Буфер ${bufSec.toFixed(1)} с`);
-            }
-          }, 100);
-        });
-        hls.on(Hls.Events.FRAG_LOADED, (_, data) => {
-          const dur = data.frag?.duration ?? 0;
-          if (dur > 0) {
-            loadedSec += dur;
-            const p = (loadedSec / TARGET_BUFFER_SEC) * 100;
-            setPreloaderProgress(p, loadedSec >= TARGET_BUFFER_SEC ? 'Готово' : `Буфер ${loadedSec.toFixed(1)} с`);
-            if (loadedSec >= TARGET_BUFFER_SEC) {
-              stopBufferCheck();
-              hidePreloader();
-              setStatus(soundOn ? '' : 'Звук выключен', soundOn ? 'playing' : '');
-              startTrackCountPolling();
-            }
-          }
-        });
-        hls.on(Hls.Events.BUFFER_APPENDED, () => {
-          const b = audioEl.buffered;
-          const bufSec = b.length > 0 ? b.end(0) - b.start(0) : 0;
-          if (bufSec >= TARGET_BUFFER_SEC) {
-            if (preloaderWrap.classList.contains('visible')) {
-              if (preloaderBufferCheckInterval) clearInterval(preloaderBufferCheckInterval);
-              preloaderBufferCheckInterval = null;
-              hidePreloader();
-              setStatus(soundOn ? '' : 'Звук выключен', soundOn ? 'playing' : '');
-              startTrackCountPolling();
-            }
-          }
-        });
-        hls.on(Hls.Events.ERROR, (_, data) => {
-          if (!data.fatal) return;
-          const msg = data.details || data.type || 'Ошибка';
-          setStatus('Переподключение…', 'loading');
-          setPreloaderProgress(0, 'Переподключение…');
-          setTimeout(() => loadWaveStream(slug), 2000);
-        });
-      } else if (audioEl.canPlayType('application/vnd.apple.mpegurl')) {
-        audioEl.src = url;
-        const onReady = () => {
-          hidePreloader();
-          setStatus(soundOn ? '' : 'Звук выключен', soundOn ? 'playing' : '');
-          startTrackCountPolling();
-        };
-        audioEl.addEventListener('loadedmetadata', () => setPreloaderProgress(50, 'Загрузка…'), { once: true });
-        audioEl.addEventListener('canplay', onReady, { once: true });
-      } else {
-        hidePreloader();
-        setStatus('HLS не поддерживается', '');
-        return;
-      }
-
-      audioEl.muted = !soundOn;
-      if (soundOn) audioEl.play().catch(() => {});
-    }
-
-    function switchTo(i) {
-      if (i === currentIndex) return;
-      currentIndex = i;
-      const w = wavesList[i];
-      setActive(w.id);
-      try { localStorage.setItem(STORAGE_KEY, w.id); } catch (_) {}
-      setStatus('Подключение к эфиру…', 'loading');
-      loadWaveStream(w.slug);
-    }
-
-    /** Человекочитаемое имя из пути фона: /bg/file-name.mp4 → File name */
-    function bgLabel(path) {
-      const name = path.replace(/^\/bg\//i, '').replace(/\.[a-z0-9]+$/i, '');
-      return name.replace(/-/g, ' ').replace(/\b\w/g, c => c.toUpperCase()) || name;
-    }
-
-    /** Очищает слой фона и подгружает один выбранный фон по пути (подгрузка по требованию). */
-    function setBg(path) {
-      bgLayer.innerHTML = '';
-      bgLayer.style.backgroundImage = '';
-      bgLayer.style.background = '';
-      if (!path) return;
-      const url = new URL(path, location.origin).href;
-      const ext = (path.split('.').pop() || '').toLowerCase();
-      if (ext === 'mp4' || ext === 'webm') {
-        const v = document.createElement('video');
-        v.src = url;
-        v.autoplay = true;
-        v.loop = true;
-        v.muted = true;
-        v.playsInline = true;
-        v.setAttribute('playsinline', '');
-        v.preload = 'auto';
-        const startPlay = () => { v.play().catch(() => {}); };
-        v.addEventListener('loadeddata', startPlay, { once: true });
-        v.addEventListener('canplay', startPlay, { once: true });
-        v.addEventListener('error', () => { bgLayer.style.background = 'var(--bg)'; }, { once: true });
-        bgLayer.appendChild(v);
-      } else {
-        bgLayer.style.backgroundImage = 'url(' + url + ')';
-      }
-    }
-
-    function initBgSelect() {
-      fetch('/api/bg').then(r => r.json()).then(({ files }) => {
-        bgSelect.innerHTML = '<option value="">Без фона</option>';
-        if (files && files.length) {
-          files.forEach((path) => {
-            const opt = document.createElement('option');
-            opt.value = path;
-            opt.textContent = bgLabel(path);
-            bgSelect.appendChild(opt);
-          });
-        }
-        const saved = localStorage.getItem(STORAGE_KEY_BG);
-        if (saved && files && files.includes(saved)) {
-          bgSelect.value = saved;
-          setBg(saved);
-        }
-        bgSelect.addEventListener('change', () => {
-          const path = bgSelect.value;
-          try { localStorage.setItem(STORAGE_KEY_BG, path); } catch (_) {}
-          setBg(path);
-        });
-      }).catch(() => {});
-    }
-
-    soundBtn.addEventListener('click', () => {
-      if (!wavesList.length) return;
-      soundOn = !soundOn;
-      audioEl.muted = !soundOn;
-      soundBtn.classList.toggle('on', soundOn);
-      setStatus(soundOn ? '' : 'Звук выключен', soundOn ? 'playing' : '');
-      if (soundOn) audioEl.play().catch(() => {});
-    });
-
-    fetch('/api/waves')
-      .then(r => r.json())
-      .then(({ waves }) => {
-        if (!waves || !waves.length) {
-          setStatus('Нет волн. Добавь папки в music/', '');
-          return;
-        }
-        wavesList = waves;
-
-        waves.forEach((w) => {
-          const btn = document.createElement('button');
-          btn.type = 'button';
-          btn.className = 'wave';
-          btn.dataset.id = w.id;
-          btn.textContent = w.name;
-          btn.addEventListener('click', () => {
-            const idx = wavesList.findIndex(x => x.id === w.id);
-            if (idx >= 0) switchTo(idx);
-          });
-          wavesEl.appendChild(btn);
-        });
-
-        const saved = localStorage.getItem(STORAGE_KEY);
-        currentIndex = Math.max(0, waves.findIndex(w => w.id === saved));
-        const w = wavesList[currentIndex];
-        setActive(w.id);
-        setStatus('Подключение к эфиру…', 'loading');
-        soundBtn.classList.toggle('on', false);
-        loadWaveStream(w.slug);
-        initBgSelect();
-        wavesRefreshInterval = setInterval(refreshWavesList, 60 * 1000);
-      })
-      .catch(() => setStatus('Ошибка загрузки', ''));
-  </script>
+  <script src="/js/script.js"></script>
+  <script type="module" src="/js/main.js"></script>
 </body>
 </html>

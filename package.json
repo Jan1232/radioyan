@@ -1,0 +1,11 @@
+{
+  "name": "radio-app",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "start": "node server.js"
+  },
+  "dependencies": {
+    "music-metadata": "^10.0.0"
+  }
+}
